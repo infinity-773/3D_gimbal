@@ -96,7 +96,7 @@ std::vector<Rect> detectColorRing(const Mat& frame, Mat& maskOut, bool isYellow)
     for (int cnt = 0; cnt < static_cast<int>(contours.size()); ++cnt)
     {
         // 太小的不要
-        if (contourArea(contours[cnt]) < 50)
+        if (contourArea(contours[cnt]) < 100)
         {
             continue;
         }
@@ -142,7 +142,7 @@ std::vector<Rect> detectColorRing(const Mat& frame, Mat& maskOut, bool isYellow)
             continue;
         }
         double circularity = 4.0 * CV_PI * exArea / (experi * experi);
-        if (circularity < 0.7 || circularity > 1.3)
+        if (circularity < 0.8 || circularity > 1.2)
         {
             continue;
         }
@@ -154,7 +154,7 @@ std::vector<Rect> detectColorRing(const Mat& frame, Mat& maskOut, bool isYellow)
             continue;
         }
         double inCircularity = 4.0 * CV_PI * inAera / (inPeri * inPeri);
-        if (inCircularity < 0.7 || inCircularity > 1.3)
+        if (inCircularity < 0.8 || inCircularity > 1.2)
         {
             continue;
         }
@@ -176,14 +176,14 @@ std::vector<Rect> detectColorRing(const Mat& frame, Mat& maskOut, bool isYellow)
         }
         double dx = oc.x - ic.x, dy = oc.y - ic.y;
         double offset = std::sqrt(dx * dx + dy * dy) / orad;
-        if (offset > 0.4)
+        if (offset > 0.5)
         {
             continue;
         }
 
         // 粗细
         double rRatio = static_cast<double>(irad) / orad;
-        if (rRatio < 0.1 || rRatio > 0.9)
+        if (rRatio < 0.4 || rRatio > 0.95)
         {
             continue;
         }

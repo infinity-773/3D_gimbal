@@ -185,9 +185,9 @@ static double g_commandYaw = 0.0;
 static double g_commandPitch = 0.0;
 static bool hasYellow = true;
 bool useOmega = true; // 是否使用模型预测
-bool ifRecordHit = false; // 是否记录已击打目标；关闭后所有目标始终视为未激活
+bool ifRecordHit = true; // 是否记录已击打目标；关闭后所有目标始终视为未激活
 bool useKalman = false; // 靶号相位是否使用卡尔曼滤波；关闭后退回开环累加+每帧直接用观测角覆盖
-bool isAnti = false; // 是否为逆时针
+bool isAnti = true; // 是否为逆时针
 bool isFixedSpeed = false; // 是否为定速模式；开启后角速度开环取 kFIXED_OMEGA，不做匹配，也不在切换前禁火，仍保留开局禁用
 
 
@@ -602,12 +602,13 @@ int main()
         AxisData angles = getShootAngles(expTarget);
         //5 : -1.2 -0.9 
         //3 : -2.5 -3.7
-        AxisData AnglesWithLead = withLead(angles, -1.2, -0.9);
+        //4 : 0.9  -5.5
+        AxisData AnglesWithLead = withLead(angles, 0.9, -5.5);
 
         frc::Translation3d trueTarget = AimSolver::getPhaseAtTime(
             0.15, expTarget, center, omega, !isAnti);
 
-        AxisData trueAngle = withLead(getShootAngles(trueTarget), -1.2, -0.9);
+        AxisData trueAngle = withLead(getShootAngles(trueTarget), 0.9, -5.5);
 
 
 
