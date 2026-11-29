@@ -204,7 +204,7 @@ static OmegaEstimator omegaEstimator;
 static int g_omegaCycleStartMs = -1; // 目标开始转动或最近一次角速度切换的起点
 static int g_omegaSwitchSeen = 0;
 static int g_omegaSettleUntilMs = -1;
-static bool g_omegaSeenStill = false; // 已观察到开局前的静止状态
+static bool g_omegaSeenStill = true; // 已观察到开局前的静止状态
 
 
 
@@ -603,12 +603,12 @@ int main()
         //5 : -1.2 -0.9 
         //3 : -2.5 -3.7
         //4 : 0.9  -5.5
-        AxisData AnglesWithLead = withLead(angles, 0.9, -5.5);
+        AxisData AnglesWithLead = withLead(angles, -2.5, -3.7);
 
         frc::Translation3d trueTarget = AimSolver::getPhaseAtTime(
             0.15, expTarget, center, omega, !isAnti);
 
-        AxisData trueAngle = withLead(getShootAngles(trueTarget), 0.9, -5.5);
+        AxisData trueAngle = withLead(getShootAngles(trueTarget), -2.5, -3.7);
 
 
 
