@@ -254,7 +254,7 @@ public:
         }
 
         const double fittedOmega = covariance / timeVariance;
-        if (!std::isfinite(fittedOmega) || std::abs(fittedOmega) < 1e-6)
+        if (!std::isfinite(fittedOmega))
         {
             ready_ = false;
             return false;
@@ -264,6 +264,14 @@ public:
         matchedOmega_ = matchOmega(measuredOmega_, now);
         ready_ = true;
         return true;
+    }
+
+    // 回到静止档作为起点（开局前目标静止）；此后从静止到转动会按一次正常切换处理。
+    void resetToStatic()
+    {
+        reset();
+        matchedOmega_ = kOMEGA_STATIC;
+        pendingOmega_ = kOMEGA_STATIC;
     }
 
     void reset()
@@ -291,6 +299,12 @@ public:
         return switchOriginMs_;
     }
 
+    // true：静止 + 三档转动共 4 档；false：只有静止和 kTARGET_OMEGAS[0] 两档。
+    void setFourLevels(bool fourLevels)
+    {
+        fourLevels_ = fourLevels;
+    }
+
     double getOmega() const
     {
         return matchedOmega_;
@@ -309,23 +323,21 @@ public:
 private:
     double matchOmega(double measuredOmega, int now)
     {
+        // 两档模式只在 静止 与 最低转动档(kTARGET_OMEGAS[0]) 之间匹配。
+        const double twoLevels[2] = {kOMEGA_STATIC, kTARGET_OMEGAS[0]};
+        const double* first = fourLevels_ ? kTARGET_OMEGAS.data() : twoLevels;
+        const double* last = fourLevels_ ? kTARGET_OMEGAS.data() + kTARGET_OMEGAS.size()
+                                         : twoLevels + 2;
         const double candidate = *std::min_element(
-            kTARGET_OMEGAS.begin(), kTARGET_OMEGAS.end(),
+            first, last,
             [measuredOmega](double lhs, double rhs) {
                 return std::abs(lhs - measuredOmega) <
                        std::abs(rhs - measuredOmega);
             });
-        const double kSwitchMargin = 0.20;
-        const int kSwitchStableFrames = kSWITCH_STABLE_FRAMES;
-        const int kSwitchStableMs = kSWITCH_STABLE_MS;
-        // 初始值只是默认假设，首次拟合直接采用，不计为一次切换。
-        if (!locked_)
-        {
-            locked_ = true;
-            pendingOmega_ = candidate;
-            pendingFrames_ = 0;
-            return candidate;
-        }
+        const bool toStatic = candidate == kOMEGA_STATIC && matchedOmega_ != kOMEGA_STATIC;
+        const double kSwitchMargin = toStatic ? kSTOP_SWITCH_MARGIN : 0.20;
+        const int kSwitchStableFrames = toStatic ? kSTOP_STABLE_FRAMES : kSWITCH_STABLE_FRAMES;
+        const int kSwitchStableMs = toStatic ? kSTOP_STABLE_MS : kSWITCH_STABLE_MS;
         const double improvement =
             std::abs(matchedOmega_ - measuredOmega) -
             std::abs(candidate - measuredOmega);
@@ -359,14 +371,15 @@ private:
     int lastSlotId_ = -1;
     double lastFittedOmega_ = 0.0;
     double measuredOmega_ = 0.0;
-    double matchedOmega_ = kTARGET_OMEGAS[1];
-    double pendingOmega_ = kTARGET_OMEGAS[1];
+    double matchedOmega_ = kOMEGA_STATIC;
+    double pendingOmega_ = kOMEGA_STATIC;
     int pendingFrames_ = 0;
     int pendingStartMs_ = 0;
     int switchOriginMs_ = 0;
     int switchCount_ = 0;
     bool locked_ = false;
     bool ready_ = false;
+    bool fourLevels_ = true;
 };
 
 

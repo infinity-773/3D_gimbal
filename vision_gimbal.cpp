@@ -30,6 +30,7 @@
 #include "TargetMatcher.h"
 #include <AimSolver.h>
 #include <TargetMatcherSwitch.h>
+#include "AudioPlayer.h"
 /*---------添加区域结束----------*/
 
 
@@ -183,28 +184,40 @@ static bool g_modelAccepted = false;
 static bool g_commandInitialized = false;
 static double g_commandYaw = 0.0;
 static double g_commandPitch = 0.0;
+//***************************可调参数区域*************************** */
+//5 : -1.2 -0.9 
+//3 : -2.5 -3.7
+//4 : 0.9  -5.5
+double yawOffset = -1.7;
+double pitchOffset = -0.3;
 static bool hasYellow = true;
-bool useOmega = true; // 是否使用模型预测
+bool useOmega = true; // 是否使用模型预测，用于调试
 bool ifRecordHit = true; // 是否记录已击打目标；关闭后所有目标始终视为未激活
 bool useKalman = false; // 靶号相位是否使用卡尔曼滤波；关闭后退回开环累加+每帧直接用观测角覆盖
-bool isAnti = true; // 是否为逆时针
-bool isFixedSpeed = false; // 是否为定速模式；开启后角速度开环取 kFIXED_OMEGA，不做匹配，也不在切换前禁火，仍保留开局禁用
+bool isAnti = false; // 是否为逆时针，true是逆时针
+bool useCycleFireBlock = false; // 是否启用每个角速度周期末尾的禁火窗口
+bool useFourOmegaLevels = false; // true：静止+三档转动共 4 档；false：只有静止和 pi/3 两档
+//******************************************************************** */
 
 
 
 Debouncer modelLockDebouncer(kMODEL_STABLE_FRAMES, DebounceEdge::Rising);
-static Debouncer omegaStartDebouncer(kOMEGA_START_STABLE_FRAMES, DebounceEdge::Rising);
+// 目标出现立即有效，丢失需连续 kTARGET_LOST_HOLD_FRAMES 帧才判定为真正丢失
+Debouncer targetLostDebouncer(kTARGET_LOST_HOLD_FRAMES, DebounceEdge::Falling);
+static double g_lastDesiredYaw = 0.0;
+static double g_lastDesiredPitch = 0.0;
 static CenterEstimator estimator = CenterEstimator(kCENTER_IN_BASE, kTRAJECTORY_RADIUS);
 static frc::Translation3d center = kCENTER_IN_BASE;
-static double omega = kTARGET_OMEGAS[1];
+static double omega = kOMEGA_STATIC;
 static bool g_omegaSwitchLockoutActive = false;
 static std::chrono::steady_clock::time_point g_omegaSwitchedAt;
 static TargetMatcherSwitch targetMatcher;
 static OmegaEstimator omegaEstimator;
 static int g_omegaCycleStartMs = -1; // 目标开始转动或最近一次角速度切换的起点
 static int g_omegaSwitchSeen = 0;
-static int g_omegaSettleUntilMs = -1;
-static bool g_omegaSeenStill = true; // 已观察到开局前的静止状态
+static bool g_feedbackEverValid = false;
+static std::chrono::steady_clock::time_point g_feedbackValidSince;
+static double g_lastMatchedOmega = kOMEGA_STATIC; // 上一帧匹配到的角速度档
 
 
 
@@ -402,6 +415,17 @@ int main()
                 std::chrono::steady_clock::now() - receivedAt < std::chrono::milliseconds(250);
         }
         // feedbackValid 为 true 才能使用 feedback，角度单位为度。
+        // 开机后反馈角度要过一小段时间才跟上真实值，期间不能用它做投影和控制。
+        if (!feedbackValid)
+            g_feedbackEverValid = false;
+        else if (!g_feedbackEverValid)
+        {
+            g_feedbackEverValid = true;
+            g_feedbackValidSince = frameReceivedAt;
+        }
+        const bool bootSettling = useSerial &&
+            (!feedbackValid ||
+             frameReceivedAt - g_feedbackValidSince < std::chrono::milliseconds(kFEEDBACK_SETTLE_MS));
 
         // 每帧先清零控制量，推杆保持位由开火控制逻辑单独设置。
         sendData = TRoMaC::VisionData{};
@@ -450,7 +474,7 @@ int main()
         bool targetProjectionValid = false;
         std::vector<frc::Translation3d> targetsInBase= 
             [&]() {
-                if (targetsPx.empty()) {
+                if (targetsPx.empty() || bootSettling) {
                     return std::vector<frc::Translation3d>{};
                 }
                 std::vector<frc::Translation3d> pts;
@@ -514,8 +538,9 @@ int main()
             {
                 center = estimator.getExpCenter();
                 targetMatcher.initialize(center, targetsInBase[0], isAnti,controllerNow);
-                omegaEstimator.reset();
-                omega = isFixedSpeed ? kFIXED_OMEGA : kTARGET_OMEGAS[1];
+                omegaEstimator.resetToStatic();
+                omega = kOMEGA_STATIC;
+                g_lastMatchedOmega = kOMEGA_STATIC;
                 g_modelAccepted = true;
                 std::cout << "模型首次接受，后续持续使用拟合圆心。\n";
             }
@@ -528,9 +553,7 @@ int main()
         
         targetMatcher.setRecordHitTargets(ifRecordHit);
         targetMatcher.setUseKalman(useKalman);
-        // 定速模式直接开环使用设定角速度；拟合仍照常运行，只用来判断开局是否已转动。
-        if (isFixedSpeed)
-            omega = kFIXED_OMEGA;
+        omegaEstimator.setFourLevels(useFourOmegaLevels);
         std::optional<frc::Translation3d> currentTarget;
         if (g_modelAccepted && !hasYellow)
         {
@@ -538,43 +561,25 @@ int main()
         }
         if (g_modelAccepted && currentTarget &&
             omegaEstimator.updateOmega(controllerNow, *currentTarget, center,
-                                   targetMatcher.slotOf(*currentTarget)) &&
-            !isFixedSpeed)
+                                   targetMatcher.slotOf(*currentTarget)))
         {
             omega = omegaEstimator.getOmega();
         }
 
-        // 开局前目标静止（或只在槽位间跳变），拟合角速度接近 0；
-        // 先观察到低角速度，再连续若干帧高于阈值，才视为开局转动。
-        // useOmega 关闭用于测试静止靶，此时角速度无意义，不做开局判断，也不禁火。
-        if (useOmega && g_omegaCycleStartMs < 0)
-        {
-            const bool omegaReady = omegaEstimator.ready();
-            const bool omegaMoving = omegaReady &&
-                omegaEstimator.getMeasuredOmega() >= kOMEGA_START_THRESHOLD;
-            if (omegaReady && !omegaMoving)
-            {
-                g_omegaSeenStill = true;
-            }
-            if (omegaStartDebouncer.update(omegaMoving) && g_omegaSeenStill)
-            {
-                // 拟合窗口有滞后，把周期起点向前推半个窗口。
-                g_omegaCycleStartMs = controllerNow -
-                    static_cast<int>(kFIT_WINDOW_SEC * 500.0);
-                g_omegaSettleUntilMs = controllerNow + kOMEGA_SETTLE_MS;
-            }
-        }
+        // useOmega 关闭用于测试静止靶，此时角速度无意义，不做切换判断，也不禁火。
         if (useOmega && omegaEstimator.switchCount() != g_omegaSwitchSeen)
         {
             g_omegaSwitchSeen = omegaEstimator.switchCount();
             g_omegaCycleStartMs = std::min(controllerNow, omegaEstimator.lastSwitchOriginMs());
         }
+        if (omegaEstimator.ready())
+            g_lastMatchedOmega = omegaEstimator.getOmega();
         // 每个周期末尾的禁火窗口；取模使角速度未变化时也能循环。
         const int omegaCycleElapsedMs = g_omegaCycleStartMs >= 0
             ? (controllerNow - g_omegaCycleStartMs) % kOMEGA_PERIOD_MS : 0;
-        const bool omegaSettling = controllerNow < g_omegaSettleUntilMs;
-        const bool omegaFireBlocked = omegaSettling ||
-            (useOmega && !isFixedSpeed && g_omegaCycleStartMs >= 0 &&
+        const bool omegaFireBlocked =
+            (useOmega && useCycleFireBlock && g_lastMatchedOmega != kOMEGA_STATIC &&
+             g_omegaCycleStartMs >= 0 &&
              omegaCycleElapsedMs >= kOMEGA_PERIOD_MS - kOMEGA_FIRE_BLOCK_MS);
 
         frc::Translation3d expTarget = center;
@@ -603,12 +608,12 @@ int main()
         //5 : -1.2 -0.9 
         //3 : -2.5 -3.7
         //4 : 0.9  -5.5
-        AxisData AnglesWithLead = withLead(angles, -10.0, -0.0);//
+        AxisData AnglesWithLead = withLead(angles, yawOffset, pitchOffset);//
 
         frc::Translation3d trueTarget = AimSolver::getPhaseAtTime(
             0.15, expTarget, center, omega, !isAnti);
 
-        AxisData trueAngle = withLead(getShootAngles(trueTarget),-10.0, -0.0);
+        AxisData trueAngle = withLead(getShootAngles(trueTarget),yawOffset, pitchOffset);
 
 
 
@@ -616,16 +621,22 @@ int main()
         sendData.Gimbal_Ctrl = 1;
         const bool aimTargetValid = currentTarget.has_value() && g_modelAccepted &&
             std::isfinite(AnglesWithLead.yaw) && std::isfinite(AnglesWithLead.pitch);
-        // 开局角速度爬升的稳定期内保持当前指令，不驱动云台
-        const bool holdAim = omegaSettling && g_commandInitialized;
-        const double desiredYaw = holdAim ? g_commandYaw
-            : (aimTargetValid ? AnglesWithLead.yaw : 0.0);
-        const double desiredPitch = holdAim ? g_commandPitch
-            : (aimTargetValid ? AnglesWithLead.pitch : 0.0);
+        const bool targetHeld = targetLostDebouncer.update(aimTargetValid);
+        if (aimTargetValid)
+        {
+            g_lastDesiredYaw = AnglesWithLead.yaw;
+            g_lastDesiredPitch = AnglesWithLead.pitch;
+        }
+        // 仅影响云台指令；开火仍只看 aimTargetValid。
+        const bool holdLastCommand = !aimTargetValid && targetHeld;
+        const double desiredYaw = aimTargetValid ? AnglesWithLead.yaw
+            : holdLastCommand ? g_lastDesiredYaw : 0.0;
+        const double desiredPitch = aimTargetValid ? AnglesWithLead.pitch
+            : holdLastCommand ? g_lastDesiredPitch : 0.0;
 
         double slewRateYaw = 0.0;
         double slewRatePitch = 0.0;
-        if (feedbackValid)
+        if (feedbackValid && !bootSettling)
         {
             if (!g_commandInitialized)
             {
@@ -652,7 +663,7 @@ int main()
 
         const int shotsBeforeFire = g_shotsFired;
         sendData.Push_flag = updateFireControl(
-            aimTargetValid && !omegaFireBlocked && targetMatcher.canFire(),
+            aimTargetValid && !bootSettling && !omegaFireBlocked && targetMatcher.canFire(),
             feedbackValid,
             trueAngle, //使用舵机实际能赶到的点
             feedback,
@@ -698,15 +709,25 @@ int main()
             .receivedAt = frameReceivedAt};
         dashboard.updateLog(dashboardFrame);
         dashboard.setLogField("omega fire block", omegaFireBlocked ? "yes" : "no");
-        dashboard.setLogField("fixed speed mode", isFixedSpeed ? "ON" : "OFF");
         dashboard.setLogField("omega switch countdown", !useOmega ? "useOmega off"
-            : isFixedSpeed ? "fixed speed"
+            : !useCycleFireBlock ? "cycle fire block off"
             : g_omegaCycleStartMs >= 0
             ? cv::format("%.2f s (block in %.2f s)",
                 (kOMEGA_PERIOD_MS - omegaCycleElapsedMs) / 1000.0,
                 std::max(0, kOMEGA_PERIOD_MS - kOMEGA_FIRE_BLOCK_MS - omegaCycleElapsedMs) / 1000.0)
             : "waiting for target");
         dashboard.setLogField("kalman", useKalman ? "ON" : "OFF");
+        // 误差 = withLead 后的目标角 - 实际反馈角；aim 为云台指令目标，fire 为开火判定用的目标。
+        dashboard.setLogField("aim err yaw / pitch", aimTargetValid && feedbackValid
+            ? cv::format("%+.2f / %+.2f deg",
+                AnglesWithLead.yaw - feedback.yaw_angle,
+                AnglesWithLead.pitch - feedback.pitch_angle)
+            : "n/a");
+        dashboard.setLogField("fire err yaw / pitch", aimTargetValid && feedbackValid
+            ? cv::format("%+.2f / %+.2f deg (tol %.1f)",
+                trueAngle.yaw - feedback.yaw_angle,
+                trueAngle.pitch - feedback.pitch_angle, kAIM_TOLERANCE)
+            : "n/a");
         dashboard.setLogField("slew limit yaw / pitch", feedbackValid
             ? cv::format("%.1f / %.1f deg/s", slewRateYaw, slewRatePitch)
             : "n/a");
@@ -720,6 +741,9 @@ int main()
                 kf.gain, kf.phaseStdDeg));
             dashboard.setLogField("kf rate correction", cv::format("%.4f rad/s", kf.rateError));
         }
+        static HitSound hitSound; // 背景音乐 + 命中音效，见 AudioPlayer.h
+        hitSound.update(g_modelAccepted ? targetMatcher.markers(kTRAJECTORY_RADIUS)
+                                        : std::vector<TargetMarker>{});
         dashboard.draw(image, dashboardFrame, projection);
         dashboard.show(image, mask);
         if (!dashboard.processKeys(image, mask, kEnableFire, kTargetColor))

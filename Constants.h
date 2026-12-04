@@ -57,19 +57,20 @@ static constexpr std::array<double, 5> kCamDistD{0.01986204680694741, 0.01055574
 static const double kFocalPx = 1300;
 
 //************************************火控参数*************************************** */
-static const double kAIM_TOLERANCE = 1.5; // 允许的瞄准误差，单位 deg
-static const double kAIM_STABLE_FRAMES = 20;// dont change this
-static const int kPushRetractMs = 110; // 推杆回缩脉冲时长
+static const double kAIM_TOLERANCE = 1.4; // 允许的瞄准误差，单位 deg
+static const double kAIM_STABLE_FRAMES = 15;// dont change this
+static const int kPushRetractMs = 140; // 推杆脉冲时长
 // 跟随速度 = kp * 角度误差，再限制在 [下限, 上限]；离目标远时自动加速，靠近时降到下限。
-static const double kCommandSlewKp = 5.0;               // 1/s，每 1° 误差对应的速度 deg/s
+static const double kCommandSlewKp = 17.0;               // 1/s，每 1° 误差对应的速度 deg/s
 static const double kCommandSlewMinDegPerSec = 15;      // 跟随速度下限
-static const double kCommandSlewMaxDegPerSec = 30;      // 跟随速度上限
+static const double kCommandSlewMaxDegPerSec = 120.0;      // 跟随速度上限
 // 每档角速度各自的提前时间系数，与 kTARGET_OMEGAS 一一对应；实际提前时间 = 基础提前时间 * 系数。
-static constexpr std::array<double, 3> kLEAD_TIME_SCALES{1.0, 0.9, 1.0};
+static constexpr std::array<double, 4> kLEAD_TIME_SCALES{1.0, 0.9, 1.0, 1.0};
 
 //************************************拟合参数****************************************** */
 static const int kPOINTS_NUM = 60;
 static const int kMODEL_STABLE_FRAMES = 55;
+static const int kTARGET_LOST_HOLD_FRAMES = 30; // 目标丢失后，云台指令保持最后目标角的帧数，超过才归 0
 static const double kHUBER = 0.08;
 static const double kLAMBDA = 0.3;
 static const double kMAX_RES_TOLERANCE = 0.2;
@@ -78,19 +79,22 @@ static const double kMODEL_RES_TOLERANCE = 0.0050;
 static const units::degree_t kTARGET_MATCH_TOLERANCE = units::degree_t{15.0}; // 目标匹配容差
 static const int kTARGET_HIT_CONFIRM_FRAMES = 20; // 发射后延迟确认当前目标已命中
 static const double kACTIVE_CONFIRM_MS = 200;
-static const int kSWITCH_STABLE_FRAMES = 10;
-static const int kSWITCH_STABLE_MS = 400;
+static const int kSWITCH_STABLE_FRAMES = 10;// 角速度切换稳定帧数
+static const int kSWITCH_STABLE_MS = 400; // 角速度切换稳定时间，单位 ms
+// 从转动切到静止要求更严格，避免转动中的拟合抖动被误判为静止。
+static const int kSTOP_STABLE_FRAMES = 30;
+static const int kSTOP_STABLE_MS = 600;
+static const double kSTOP_SWITCH_MARGIN = 0.40;
 static const int kOMEGA_PERIOD_MS = 6100; // 角速度切换周期
 static const double kFIT_WINDOW_SEC = 0.5;
 static const int kOMEGA_FIRE_BLOCK_MS = 700; // 切换前禁用开火的时长
-static const double kOMEGA_START_THRESHOLD = 1.0; // 拟合角速度(rad/s)由低升过该值，视为开局转动
-static const int kOMEGA_START_STABLE_FRAMES = 40; // 角速度连续高于阈值的帧数，用于去抖
-static const int kOMEGA_SETTLE_MS = 300; // 检测到角速度从 0 开始增大后，等待角速度从 0 爬升稳定再允许驱动云台和开火的时长
-static constexpr double kFIXED_OMEGA = std::numbers::pi / 3.0; // 定速模式的开环角速度，单位 rad/s
-static constexpr std::array<double, 3> kTARGET_OMEGAS{
+static const int kFEEDBACK_SETTLE_MS = 1000; // 开机后反馈角度有效起，等待其跟上真实角度的时长，期间不处理目标、不驱动云台
+static constexpr double kOMEGA_STATIC = 0.0; // 静止档
+static constexpr std::array<double, 4> kTARGET_OMEGAS{
     std::numbers::pi / 3.0,
     std::numbers::pi / 2.0,
-    2.0 * std::numbers::pi / 3.0}; // 三档目标角速度，单位 rad/s，仅用于提前量
+    2.0 * std::numbers::pi / 3.0,
+    kOMEGA_STATIC}; // 三档转动角速度加静止档，单位 rad/s，仅用于提前量
 
 
 #endif

@@ -15,6 +15,7 @@
 
 // 控制台
 static bool kEnableFire = false;  // 开火总开关
+static bool kPushNormallyOut = false;  // true: 平时推杆在上，开火时缩回再推出；false: 平时不推，开火时推出再回来
 
 // 跨帧要记住的
  static Debouncer aimedDebouncer(kAIM_STABLE_FRAMES, DebounceEdge::Rising);
@@ -76,6 +77,11 @@ static uint8_t updateFireControl(bool targetValid,
         g_pushRetracting = false;
     }
 
-    return g_pushRetracting ? 0 : 1;
+    // true: 平时推出，开火时回缩；false: 平时回缩，开火时推出再回来
+    if (kPushNormallyOut)
+    {
+        return g_pushRetracting ? 0 : 1;
+    }
+    return g_pushRetracting ? 1 : 0;
 }
 #endif // FIRE_CONTROL_H
