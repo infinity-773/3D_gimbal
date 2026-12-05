@@ -100,6 +100,7 @@ public:
                 previousIndices_ = {-1, -1};
             return std::nullopt;
         }
+        lastValidIndices_ = *indices;
 
         if (pendingShot_)
         {
@@ -144,7 +145,8 @@ public:
         }
 
         // 已击发目标熄灭后重新亮起，视为新目标，重新计数。
-        if (shotTarget_ && !containsIndex(*indices, static_cast<int>(*shotTarget_)))
+        // 仍在等待跳变时只是漏检一帧，不能清掉计数，否则会重复击发或覆盖待确认记录。
+        if (shotTarget_ && !pendingShot_ && !containsIndex(*indices, static_cast<int>(*shotTarget_)))
         {
             shotTarget_.reset();
             shotCount_ = 0;
@@ -188,11 +190,13 @@ public:
             shotTarget_ = selectedIndex_;
             shotCount_ = 1;
         }
+        // 击发前最近一帧丢帧会把 previousIndices_ 清空，此时沿用最近一次有效画面。
+        const bool noPrevious = previousIndices_[0] < 0 && previousIndices_[1] < 0;
         pendingShot_ = PendingShot{
             .targetIndex = *selectedIndex_,
             .firedAt = now,
             .lastSeenAt = now,
-            .visibleAtFire = previousIndices_};
+            .visibleAtFire = noPrevious ? lastValidIndices_ : previousIndices_};
     }
 
     void markFired()
@@ -221,6 +225,7 @@ public:
     {
         resetRoundState();
         lastFiredIndex_.reset();
+        lastValidIndices_ = {-1, -1};
         singleTargetDebouncer_.reset(false);
         singleStable_ = false;
         singleRaw_ = false;
@@ -608,6 +613,7 @@ private:
     int shotCount_ = 0;
     bool canFire_ = false;
     std::array<int, 2> previousIndices_{-1, -1};
+    std::array<int, 2> lastValidIndices_{-1, -1};
 };
 
 #endif // TARGET_MATCHER_SWITCH_H

@@ -192,14 +192,14 @@ static double g_commandPitch = 0.0;
 //决赛蓝 0.5  -1.45
 double yawOffset = 0.5;
 double pitchOffset = -1.45;
-static bool hasYellow = true;
 bool useOmega = true; // 是否使用模型预测，用于调试
 bool ifRecordHit = true; // 是否记录已击打目标；关闭后所有目标始终视为未激活
-bool useKalman = false; // 靶号相位是否使用卡尔曼滤波；关闭后退回开环累加+每帧直接用观测角覆盖
 bool isAnti = false; // 是否为逆时针，true是逆时针
+//******************************************************************** */
+bool useKalman = false; // 靶号相位是否使用卡尔曼滤波；关闭后退回开环累加+每帧直接用观测角覆盖
 bool useCycleFireBlock = false; // 是否启用每个角速度周期末尾的禁火窗口
 bool useFourOmegaLevels = false; // true：静止+三档转动共 4 档；false：只有静止和 pi/3 两档
-//******************************************************************** */
+static bool hasYellow = true;
 
 
 
