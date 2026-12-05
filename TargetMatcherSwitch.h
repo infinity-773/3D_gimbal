@@ -21,7 +21,7 @@ inline constexpr double kPHASE_PROCESS_NOISE = 4e-4;
 // 角速度修正量的随机游走强度，(rad/s)^2/s；角速度切换时靠它快速跟上。
 inline constexpr double kRATE_PROCESS_NOISE = 1;
 // 单目标连续出现多久后视为机械状态已重置。
-inline constexpr int kSINGLE_TARGET_RESET_FRAMES = 45;
+inline constexpr int kSINGLE_TARGET_RESET_FRAMES = 35;
 //补发间隔
 inline constexpr int kSWITCH_SHOT_WAIT_MS = 400;
 // 同一目标未命中时最多补发到这个发数，之后等目标变化，避免目标切换后弹仓打空。

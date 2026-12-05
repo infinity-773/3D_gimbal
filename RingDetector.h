@@ -142,7 +142,7 @@ std::vector<Rect> detectColorRing(const Mat& frame, Mat& maskOut, bool isYellow)
             continue;
         }
         double circularity = 4.0 * CV_PI * exArea / (experi * experi);
-        if (circularity < 0.8 || circularity > 1.2)
+        if (circularity < 0.55|| circularity > 1.35)
         {
             continue;
         }
@@ -183,7 +183,7 @@ std::vector<Rect> detectColorRing(const Mat& frame, Mat& maskOut, bool isYellow)
 
         // 粗细
         double rRatio = static_cast<double>(irad) / orad;
-        if (rRatio < 0.4 || rRatio > 0.95)
+        if (rRatio < 0.4 || rRatio > 1.1)
         {
             continue;
         }

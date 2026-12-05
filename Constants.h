@@ -41,8 +41,8 @@ static const AxisData kSHOOTER_ZERO_5 = AxisData {.yaw=0.0 , .pitch=0.0};
 
 //***************************************HSV****************************************** */
 // 蓝色
-static const cv::Scalar blue_low  = cv::Scalar(90, 140, 40);   
-static const cv::Scalar blue_high = cv::Scalar(130, 255, 255);
+static const cv::Scalar blue_low  = cv::Scalar(85, 110, 17);   
+static const cv::Scalar blue_high = cv::Scalar(145, 255, 255);
 // 红色 H 跨两头 分两段
 static const cv::Scalar red_ranges_low[2]  = {cv::Scalar(0, 110, 30),   cv::Scalar(11, 255, 255)};  
 static const cv::Scalar red_ranges_high[2] = {cv::Scalar(168, 110, 30), cv::Scalar(180, 255, 255)};
@@ -59,7 +59,7 @@ static const double kFocalPx = 1300;
 //************************************火控参数*************************************** */
 static const double kAIM_TOLERANCE = 1.4; // 允许的瞄准误差，单位 deg
 static const double kAIM_STABLE_FRAMES = 15;// dont change this
-static const int kPushRetractMs = 140; // 推杆脉冲时长
+static const int kPushRetractMs = 170; // 推杆脉冲时长
 // 跟随速度 = kp * 角度误差，再限制在 [下限, 上限]；离目标远时自动加速，靠近时降到下限。
 static const double kCommandSlewKp = 17.0;               // 1/s，每 1° 误差对应的速度 deg/s
 static const double kCommandSlewMinDegPerSec = 15;      // 跟随速度下限
@@ -76,7 +76,7 @@ static const double kLAMBDA = 0.3;
 static const double kMAX_RES_TOLERANCE = 0.2;
 static const double kMODEL_RES_TOLERANCE = 0.0050;
 //目标匹配
-static const units::degree_t kTARGET_MATCH_TOLERANCE = units::degree_t{15.0}; // 目标匹配容差
+static const units::degree_t kTARGET_MATCH_TOLERANCE = units::degree_t{30}; // 目标匹配容差
 static const int kTARGET_HIT_CONFIRM_FRAMES = 20; // 发射后延迟确认当前目标已命中
 static const double kACTIVE_CONFIRM_MS = 200;
 static const int kSWITCH_STABLE_FRAMES = 10;// 角速度切换稳定帧数

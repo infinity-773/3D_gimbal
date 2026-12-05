@@ -188,8 +188,10 @@ static double g_commandPitch = 0.0;
 //5 : -1.2 -0.9 
 //3 : -2.5 -3.7
 //4 : 0.9  -5.5
-double yawOffset = -1.7;
-double pitchOffset = -0.3;
+//决赛红 -0.22 -1.92
+//决赛蓝 0.5  -1.45
+double yawOffset = 0.5;
+double pitchOffset = -1.45;
 static bool hasYellow = true;
 bool useOmega = true; // 是否使用模型预测，用于调试
 bool ifRecordHit = true; // 是否记录已击打目标；关闭后所有目标始终视为未激活
