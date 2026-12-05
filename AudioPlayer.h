@@ -1,8 +1,9 @@
 #pragma once
 
 // 独立音频播放模块：不依赖项目内任何其他头文件，也不引入新的库依赖。
-// 通过调用系统自带的 paplay（优先）或 aplay 播放，播放全部在子进程/独立线程中进行，
-// 不会阻塞视觉主循环。找不到播放器或音频文件时静默降级（只在首次打印一次警告）。
+// 通过调用系统自带的 ffplay、mpg123、paplay（优先兼容 MP3）或 aplay 播放，
+// 播放全部在子进程/独立线程中进行，不会阻塞视觉主循环。
+// 找不到播放器或音频文件时静默降级（只在首次打印一次警告）。
 
 #include <algorithm>
 #include <atomic>
@@ -29,12 +30,15 @@ class AudioPlayer
 public:
     struct Config
     {
-        std::string bgmPath = "voices/bgm.wav";   // 背景音乐（循环播放）
-        // 第 1~5 次命中对应的音效；命中数超过列表长度时使用最后一个。
+        std::string bgmPath = "";                  // 背景音乐；为空时不播放
+        // 第 1~5 次命中对应的音效；文件名需与 voices 目录中的实际 MP3 保持一致。
         std::vector<std::string> hitPaths = {
-            "voices/hit1.wav", "voices/hit2.wav", "voices/hit3.wav",
-            "voices/hit4.wav", "voices/hit5.wav"};
-        double volume = 1.0;                      // 0.0 ~ 1.0，仅 paplay 生效
+            "voices/01【播报】一破 卧龙出山.mp3",
+            "voices/02【播报】双连 一战成名.mp3",
+            "voices/03【播报】三连 举世皆惊.mp3",
+            "voices/04【播报】四连 天下无敌.mp3",
+            "voices/05【播报】五连 诛天灭地.mp3"};
+        double volume = 1.0;                      // 0.0 ~ 1.0
         int hitMinIntervalMs = 80;                // 命中音效最小间隔，防止连发叠音
         int maxConcurrentEffects = 4;             // 同时存在的音效进程上限
     };
@@ -55,7 +59,7 @@ public:
             return;
         backend_ = detectBackend();
         if (backend_.empty())
-            std::cerr << "[AudioPlayer] 未找到 paplay/aplay，音频已禁用。\n";
+            std::cerr << "[AudioPlayer] 未找到 ffplay/mpg123/paplay/aplay，音频已禁用。\n";
         running_ = true;
         worker_ = std::thread([this] { run(); });
 #endif
@@ -146,6 +150,10 @@ private:
 
     static std::string detectBackend()
     {
+        if (commandExists("ffplay"))
+            return "ffplay";
+        if (commandExists("mpg123"))
+            return "mpg123";
         if (commandExists("paplay"))
             return "paplay";
         if (commandExists("aplay"))
@@ -155,6 +163,8 @@ private:
 
     static bool fileReadable(const std::string& path, bool& warned)
     {
+        if (path.empty())
+            return false;
         if (::access(path.c_str(), R_OK) == 0)
             return true;
         if (!warned)
@@ -169,7 +179,18 @@ private:
     pid_t spawn(const std::string& file) const
     {
         std::vector<std::string> args;
-        if (backend_ == "paplay")
+        if (backend_ == "ffplay")
+        {
+            const int volume = static_cast<int>(
+                std::clamp(config_.volume, 0.0, 1.0) * 100.0);
+            args = {"ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet",
+                    "-volume", std::to_string(volume), file};
+        }
+        else if (backend_ == "mpg123")
+        {
+            args = {"mpg123", "-q", file};
+        }
+        else if (backend_ == "paplay")
         {
             const int volume = static_cast<int>(
                 std::clamp(config_.volume, 0.0, 1.0) * 65536.0);
